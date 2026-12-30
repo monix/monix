@@ -78,9 +78,11 @@ private[reactive] final class ConcatMapObservable[A, B](
     val subscriber = new ConcatMapSubscriber(out)
     val mainSubscription = source.unsafeSubscribeFn(subscriber)
 
+    // Cancel the active child first and then the source, so that resources
+    // allocated by the source outlive the ones allocated by its children
     Cancelable { () =>
-      try mainSubscription.cancel()
-      finally subscriber.cancel()
+      try subscriber.cancel()
+      finally mainSubscription.cancel()
     }
   }
 
