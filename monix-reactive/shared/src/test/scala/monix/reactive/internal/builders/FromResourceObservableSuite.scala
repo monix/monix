@@ -72,4 +72,32 @@ object FromResourceObservableSuite extends BaseTestSuite {
     assertEquals(r.released, 2)
     assertEquals(f.value, Some(Success(Some(1))))
   }
+
+  test("fromResource releases nested resources in reverse order of acquisition when cancelled") { implicit s =>
+    val events = scala.collection.mutable.ListBuffer.empty[String]
+
+    def resource(name: String): Resource[Task, String] =
+      Resource.make(Task { events += s"acquire $name"; name })(_ => Task { events += s"release $name"; () })
+
+    val res = for {
+      _ <- resource("a")
+      _ <- resource("b")
+      _ <- resource("c")
+    } yield ()
+
+    val cancelable = Observable
+      .fromResource(res)
+      .mapEval(_ => Task.never[Unit])
+      .subscribe()
+
+    s.tick()
+    assertEquals(events.toList, List("acquire a", "acquire b", "acquire c"))
+
+    cancelable.cancel()
+    s.tick()
+    assertEquals(
+      events.toList,
+      List("acquire a", "acquire b", "acquire c", "release c", "release b", "release a")
+    )
+  }
 }
